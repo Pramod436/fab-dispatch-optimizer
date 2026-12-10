@@ -22,7 +22,7 @@ PRODUCT_LAYERS = {"A": 3, "B": 4}
 class FabConfig:
     tools: dict[str, int] = field(default_factory=lambda: {"DEP": 2, "LITHO": 1, "ETCH": 2, "CMP": 1, "METRO": 1})
     n_lots: int = 16
-    release_spread: int = 600  # lots arrive uniformly in [0, release_spread]
+    release_spread: int = 1400  # lots arrive uniformly in [0, release_spread]
     flow_factor: tuple[float, float] = (1.5, 2.5)  # due date = release + FF * raw process time
     hot_lots: int = 0
     hot_flow_factor: float = 1.2
