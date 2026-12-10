@@ -1,0 +1,3 @@
+litho_tools,makespan,avg_cycle_time,on_time_pct,total_tardiness,bottleneck_util,bottleneck
+1,3328.2,1246.9,51.3,2490.8,0.8,LITHO
+2,2368.6,829.0,100.0,0.0,0.7,CMP
