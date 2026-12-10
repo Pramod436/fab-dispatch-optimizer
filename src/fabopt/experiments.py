@@ -1,4 +1,4 @@
-"""CLI: python -m fabopt.experiments {bench,minifab,whatif,hotlot,generated,opcurve,all}  ->  results/*.csv, results/*.png"""
+"""CLI: python -m fabopt.experiments {bench,minifab,whatif,hotlot,generated,opcurve,variability,all}  ->  results/*.csv, results/*.png"""
 from __future__ import annotations
 
 import argparse
@@ -196,9 +196,40 @@ def run_opcurve(n_lots: int = 40) -> None:
     plots.plot_operating_curve(df, str(RESULTS / "operating_curve.png"))
 
 
+def run_variability() -> None:
+    """How robust is each rule when processing times are noisy and LITHO goes down for maintenance?"""
+    conditions = {}
+    for cv in (0.0, 0.25, 0.5):
+        for pm in (None, (700, 240)):
+            conditions[f"cv={cv}" + (", PM" if pm else "")] = (cv, pm)
+    rows = []
+    for label, (cv, pm) in conditions.items():
+        for seed in SEEDS:
+            inst = generate_fab(FabConfig(seed=seed, duration_cv=cv, litho_pm=pm))
+            for rule in ("FIFO", "SPT", "EDD", "CR"):
+                s = run_fab_rule(inst, rule)
+                lots = kpis.lot_table(s)
+                k = kpis.summary(s)
+                rows.append({
+                    "condition": label, "cv": cv, "pm": bool(pm), "rule": rule, "seed": seed,
+                    "avg_cycle_time": k["avg_cycle_time"], "std_cycle_time": float(lots["cycle_time"].std()),
+                    "p90_cycle_time": k["p90_cycle_time"], "on_time_pct": k["on_time_pct"],
+                    "total_tardiness": k["total_tardiness"],
+                })
+    df = pd.DataFrame(rows)
+    df.to_csv(RESULTS / "variability.csv", index=False)
+    cols = ["avg_cycle_time", "std_cycle_time", "p90_cycle_time", "on_time_pct", "total_tardiness"]
+    table = df.groupby(["condition", "rule"], sort=False)[cols].mean().round(1)
+    # seed-to-seed spread of the average cycle time: how unpredictable the outcome is for a given rule
+    table["seed_std_avg_ct"] = df.groupby(["condition", "rule"], sort=False)["avg_cycle_time"].std().round(1)
+    table.to_csv(RESULTS / "variability_mean.csv")
+    print(table.to_string())
+    plots.plot_variability(df, str(RESULTS / "variability.png"))
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("experiment", choices=["bench", "minifab", "whatif", "hotlot", "generated", "opcurve", "all"])
+    parser.add_argument("experiment", choices=["bench", "minifab", "whatif", "hotlot", "generated", "opcurve", "variability", "all"])
     args = parser.parse_args()
     chosen = args.experiment
     if chosen in ("bench", "all"):
@@ -213,6 +244,8 @@ def main() -> None:
         run_generated()
     if chosen in ("opcurve", "all"):
         run_opcurve()
+    if chosen in ("variability", "all"):
+        run_variability()
 
 
 if __name__ == "__main__":
