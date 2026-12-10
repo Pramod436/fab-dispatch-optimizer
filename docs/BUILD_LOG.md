@@ -48,3 +48,72 @@ A plain-language record of what was built, why, and how to explain it in an inte
 **Why it matters in a fab:** dispatching rules are what a fab actually runs. They decide in milliseconds which lot a free tool takes next. A solver finds a much better plan but needs the whole problem up front. The gap between them shows what a good rule leaves on the table.
 
 **30-second explanation:** "I compared three standard dispatching rules against an exact CP-SAT solver on 10 benchmark job shops. CP-SAT hit the known optimum on all of them. The rules were 10–15% above optimal on average, and no rule won everywhere, which is why fabs tune rules per tool group and objective."
+
+## Step 2 — Own CP-SAT model (`cpsat_model.py`)
+
+**What I did:** wrote my own constraint-programming model with OR-Tools, because the library's solver can't handle *parallel tools* (a step that can run on any tool in a group) and only minimises makespan.
+
+**The model in plain words**
+- Each operation (one lot, one step) gets a **start time**, constrained to be ≥ the lot's release date.
+- For each tool the step *could* use, an **optional interval** ("this op occupies this tool from start to end, if chosen"). Exactly one tool is chosen per step.
+- **No-overlap** on every tool: a tool does one lot at a time.
+- **Precedence**: a lot's next step can't start until the previous one ends.
+- **Objective**: minimise either *makespan* (when everything is done) or *total weighted tardiness* (how late lots finish after their due dates, weighted by priority).
+
+**Validation:** on ft06 it returns 55, the known optimum, matching the library solver. Tests also check that parallel tools are used, release dates are respected, and the urgent lot goes first when minimising tardiness.
+
+**30-second explanation:** "A fab step can run on any tool in a group, and what matters is due dates, not just makespan. The library solver didn't do either, so I wrote my own CP-SAT model: interval variables, no-overlap per tool, precedence within a lot, and a tardiness objective. I checked it against a known optimum."
+
+## Step 3 — Mini-fab model and KPIs (`minifab.py`, `rules.py`, `kpis.py`)
+
+**The mini-fab** (a deliberately small stand-in for a real fab)
+- Tool groups: DEP ×2, **LITHO ×1** (the intended bottleneck), ETCH ×2, CMP ×1, METRO ×1.
+- Two products: A with 3 layers, B with 4. Each layer runs DEP → LITHO → ETCH → CMP → METRO, so every lot **returns to LITHO once per layer** (re-entrant flow, like real wafer processing).
+- 16 lots arrive over 1400 minutes (release dates). Due date = release + a flow factor (1.5–2.5) × raw process time.
+- Scenario choice: I first tried a 600-minute arrival window; it was so overloaded that three rules had 0% on-time lots, which tells you nothing. I widened it to 1400 *before* running CP-SAT, so it was not tuned to flatter any method.
+
+**Rules** (a rule picks which waiting lot a free tool takes next)
+- Library: SPT, FCFS, MWKR. Caveat: the library's FCFS picks the op earliest in its lot's route, so it is not a true arrival-time queue.
+- Mine: **EDD** (earliest due date), **CR** (critical ratio = time left ÷ work left), **HOT** (hot lots first, ties by EDD).
+- A custom tool chooser sends each lot to the tool in its group that frees up first. (The library default always picks the first tool and leaves the second idle.)
+
+**KPIs:** makespan, cycle time (release → finish; average and P90), on-time %, total tardiness, utilization and idle time per tool, **bottleneck** (highest-utilization group), and WIP over time.
+
+**30-second explanation:** "I built a small fab: parallel tool groups, lots that return to lithography once per layer, release dates and due dates. Then I measured what a fab engineer would: cycle time, on-time delivery, utilization, and which tool group is the bottleneck."
+
+## Step 4 — Fab experiments (`experiments.py`, `results/`)
+
+All seeded; 5 seeds unless noted. CP-SAT limited to 20 s per solve.
+
+**A. Rule comparison** (`minifab_rules_mean.csv`)
+
+| Rule | Avg cycle time | On-time % | Total tardiness |
+|---|---|---|---|
+| SPT | 1467 | 50.0 | 6629 |
+| FCFS | 1906 | 10.0 | 10874 |
+| MWKR | 2023 | 6.2 | 12686 |
+| EDD | 1247 | 51.3 | 2491 |
+| CR | 1403 | 32.5 | 2791 |
+| CP-SAT (makespan) | 2022 | 6.2 | 12676 |
+| CP-SAT (tardiness) | 1298 | 57.5 | 2298 |
+
+What it shows:
+1. **The objective decides the winner.** FCFS and MWKR, and CP-SAT told to minimise makespan, get ~6–10% on-time. Rules that look at due dates (EDD, SPT) get 50%+.
+2. **Makespan barely differs between methods** (3118–3328) because LITHO is the bottleneck. Everything waits on it, and no schedule can finish before LITHO does.
+3. **EDD is within about 8% of CP-SAT on total tardiness** (2491 vs 2298), instantly and with no solver. That is the case for simple rules in a real fab.
+
+**B. Bottleneck what-if** (`whatif_litho_mean.csv`): add a second LITHO tool under EDD.
+- Makespan 3328 → 2369, average cycle time 1247 → 829, on-time 51% → 100%, total tardiness 2491 → 0.
+- The bottleneck **moves from LITHO to CMP** (utilization drops from ~0.8 to 0.7). Fixing one bottleneck exposes the next.
+
+**C. Hot lots** (`hotlot_mean.csv`): 2 high-priority lots (weight 5, tight due dates), 3 seeds.
+- Hot-lot cycle time: FCFS 2252 → EDD 791 → HOT rule 774 → CP-SAT 747 minutes.
+- The other lots' tardiness stays about the same (~225) under EDD, HOT and CP-SAT. Protecting hot lots did not cost the rest in this scenario.
+
+**D. Generated instances with release and due dates** (`generated_release_due.csv`): 10 random 10-job × 5-machine instances.
+- With release dates, CP-SAT's makespan advantage over the rules is smaller than on the plain benchmarks: SPT 8.4%, FCFS 4.7%, MWKR 6.7%, EDD 12.0%, CR 10.3%. When lots arrive over time, arrival times limit the makespan.
+- On **total tardiness** the gap is large: CP-SAT averages 19 against 89–252 for the rules.
+
+**Limitations to state in the interview:** one bottleneck tool, no tool breakdowns or PM windows, no batching tools (furnaces), no setup times, no transport (AMHS) delays, and a short horizon with 16 lots. CP-SAT is capped at 20 s, so it is "best found", not always proven optimal.
+
+**30-second explanation:** "Rules that ignore due dates delivered 6–10% of lots on time, due-date-aware rules over 50%. Adding a second litho tool got on-time to 100% and moved the bottleneck to CMP. EDD gets within 8% of the solver on tardiness, which is why fabs use simple rules online."
