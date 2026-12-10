@@ -1,0 +1,25 @@
+[project]
+name = "fab-dispatch-optimizer"
+version = "0.1.0"
+description = "Dispatching-rule vs CP-SAT scheduling study on benchmark job shops and a mini semiconductor fab"
+requires-python = ">=3.10"
+dependencies = [
+    "job-shop-lib>=1.7",
+    "ortools>=9.10",
+    "matplotlib",
+    "pandas",
+    "streamlit",
+]
+
+[project.optional-dependencies]
+dev = ["pytest"]
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
