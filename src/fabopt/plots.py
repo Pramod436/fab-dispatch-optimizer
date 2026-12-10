@@ -36,3 +36,78 @@ def plot_schedule_gantt(schedule: Schedule, title: str, path: str) -> None:
     fig.tight_layout()
     fig.savefig(path, dpi=150)
     plt.close(fig)
+
+
+# ---- fab plots -------------------------------------------------------------------------------
+from .minifab import tool_names  # noqa: E402
+from . import kpis  # noqa: E402
+
+
+def plot_fab_gantt(schedule: Schedule, title: str, path: str | None = None):
+    """Gantt by tool (grouped by tool group). Bottleneck group's rows are shaded red."""
+    inst = schedule.instance
+    names = tool_names(inst.metadata["tools"])
+    bn = kpis.bottleneck(kpis.tool_table(schedule))
+    cmap = plt.get_cmap("tab20")
+    fig, ax = plt.subplots(figsize=(12, 4.8))
+    for m, ops in enumerate(schedule.schedule):
+        if names[m].startswith(bn):
+            ax.axhspan(m - 0.45, m + 0.45, color="red", alpha=0.07)
+        for s in ops:
+            ax.barh(m, s.end_time - s.start_time, left=s.start_time, color=cmap(s.job_id % 20),
+                    edgecolor="white", linewidth=0.3)
+    ax.set_yticks(range(len(names)), [names[m] for m in range(len(names))])
+    ax.invert_yaxis()
+    ax.set_xlabel("Time (minutes)")
+    ax.set_title(f"{title}  (bottleneck: {bn})")
+    fig.tight_layout()
+    if path:
+        fig.savefig(path, dpi=150)
+        plt.close(fig)
+    return fig
+
+
+def plot_utilization(schedule: Schedule, title: str, path: str | None = None):
+    """Utilization per tool; bottleneck group in red, others blue; idle time is the gap to 100%."""
+    tools = kpis.tool_table(schedule)
+    bn = kpis.bottleneck(tools)
+    colors = ["#d62728" if g == bn else "#1f77b4" for g in tools["group"]]
+    fig, ax = plt.subplots(figsize=(7, 4))
+    ax.bar(tools["tool"], tools["utilization"] * 100, color=colors)
+    ax.set_ylabel("Utilization (% of makespan)")
+    ax.set_ylim(0, 100)
+    ax.set_title(title)
+    plt.setp(ax.get_xticklabels(), rotation=30, ha="right")
+    fig.tight_layout()
+    if path:
+        fig.savefig(path, dpi=150)
+        plt.close(fig)
+    return fig
+
+
+def plot_wip(schedule: Schedule, title: str, path: str | None = None):
+    wip = kpis.wip_curve(schedule)
+    fig, ax = plt.subplots(figsize=(7, 3.5))
+    ax.step(wip["time"], wip["wip"], where="post")
+    ax.set_xlabel("Time (minutes)")
+    ax.set_ylabel("Lots in progress (WIP)")
+    ax.set_title(title)
+    fig.tight_layout()
+    if path:
+        fig.savefig(path, dpi=150)
+        plt.close(fig)
+    return fig
+
+
+def plot_rule_kpis(table: pd.DataFrame, path: str) -> None:
+    """Three-panel bar chart: avg cycle time, on-time %, total tardiness by rule (mean over seeds)."""
+    metrics = [("avg_cycle_time", "Avg cycle time (min)"), ("on_time_pct", "On-time lots (%)"),
+               ("total_tardiness", "Total tardiness (min)")]
+    fig, axes = plt.subplots(1, 3, figsize=(13, 3.8))
+    for ax, (col, label) in zip(axes, metrics):
+        ax.bar(table.index, table[col], color=["#d62728" if i == "CP-SAT" else "#1f77b4" for i in table.index])
+        ax.set_title(label)
+        plt.setp(ax.get_xticklabels(), rotation=30, ha="right")
+    fig.tight_layout()
+    fig.savefig(path, dpi=150)
+    plt.close(fig)
