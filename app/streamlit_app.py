@@ -22,12 +22,14 @@ mode = st.sidebar.radio("Scenario", ["Mini-fab", "Benchmark job shop"])
 
 
 @st.cache_data(show_spinner="Solving...")
-def fab_schedule(seed: int, litho: int, hot: int, method: str, limit: int):
-    cfg = FabConfig(seed=seed, hot_lots=hot, tools={"DEP": 2, "LITHO": litho, "ETCH": 2, "CMP": 1, "METRO": 1})
+def fab_schedule(seed: int, litho: int, hot: int, cv: float, pm: bool, method: str, limit: int):
+    cfg = FabConfig(seed=seed, hot_lots=hot, duration_cv=cv, litho_pm=(700, 240) if pm else None,
+                    tools={"DEP": 2, "LITHO": litho, "ETCH": 2, "CMP": 1, "METRO": 1})
     inst = generate_fab(cfg)
     if method.startswith("CP-SAT"):
         objective = "makespan" if "makespan" in method else "tardiness"
         weights = [lot["weight"] for lot in inst.metadata["lots"]]
+        weights += [1000] * (inst.num_jobs - len(weights))  # maintenance job: treat its window as fixed
         return solve_cpsat(inst, objective, limit, weights=weights)
     return run_fab_rule(inst, method)
 
@@ -36,11 +38,13 @@ if mode == "Mini-fab":
     seed = st.sidebar.number_input("Random seed", 0, 99, 1)
     litho = st.sidebar.slider("LITHO tools (the bottleneck)", 1, 3, 1)
     hot = st.sidebar.slider("Hot lots (5x priority, tight due date)", 0, 4, 0)
+    cv = st.sidebar.select_slider("Process-time variability (cv)", [0.0, 0.25, 0.5], value=0.0)
+    pm = st.sidebar.checkbox("LITHO maintenance window (240 min at t=700)")
     methods = FAB_RULES + ["CP-SAT (makespan)", "CP-SAT (tardiness)"]
     method = st.sidebar.selectbox("Dispatching rule / solver", methods, index=methods.index("EDD"))
     limit = st.sidebar.slider("CP-SAT time limit (s)", 2, 20, 8)
 
-    schedule = fab_schedule(seed, litho, hot, method, limit)
+    schedule = fab_schedule(seed, litho, hot, cv, pm, method, limit)
     k = kpis.summary(schedule)
     cols = st.columns(5)
     cols[0].metric("Makespan (min)", k["makespan"])
@@ -55,7 +59,7 @@ if mode == "Mini-fab":
     right.pyplot(plots.plot_wip(schedule, "Work in progress over time"))
 
     st.subheader("All rules on this scenario")
-    rows = [{"rule": r, **kpis.summary(fab_schedule(seed, litho, hot, r, limit))} for r in methods]
+    rows = [{"rule": r, **kpis.summary(fab_schedule(seed, litho, hot, cv, pm, r, limit))} for r in methods]
     st.dataframe(pd.DataFrame(rows).set_index("rule"), width="stretch")
     with st.expander("Lots"):
         st.dataframe(kpis.lot_table(schedule), width="stretch")
