@@ -53,8 +53,26 @@ def hot_lot_first_score(dispatcher: Dispatcher) -> list[float]:
     return [lots[j]["weight"] * 1_000_000 + due[j] for j in range(dispatcher.instance.num_jobs)]
 
 
-CUSTOM_RULES = {"EDD": edd_score, "CR": critical_ratio_score, "HOT": hot_lot_first_score}
-FAB_RULES = list(LIBRARY_RULES) + ["EDD", "CR"]  # HOT only used in the hot-lot experiment
+def fifo_score(dispatcher: Dispatcher) -> list[float]:
+    """True FIFO: the lot that joined the queue earliest goes first.
+
+    Queue-arrival time = when the lot's previous step ended (or its release date for the first step).
+    The library's own FCFS instead picks the op earliest in its lot's route, which is not arrival order.
+    """
+    inst = dispatcher.instance
+    scores = []
+    for j in range(inst.num_jobs):
+        k = dispatcher.job_next_operation_index[j]
+        if k >= len(inst.jobs[j]):
+            scores.append(float("-inf"))  # finished lot: never chosen
+            continue
+        arrival = max(dispatcher.job_next_available_time[j], inst.jobs[j][k].release_date)
+        scores.append(-arrival - j * 1e-6)  # lower job id wins ties
+    return scores
+
+
+CUSTOM_RULES = {"FIFO": fifo_score, "EDD": edd_score, "CR": critical_ratio_score, "HOT": hot_lot_first_score}
+FAB_RULES = list(LIBRARY_RULES) + ["FIFO", "EDD", "CR"]  # HOT only used in the hot-lot experiment
 
 
 def run_fab_rule(instance: JobShopInstance, rule: str) -> Schedule:
