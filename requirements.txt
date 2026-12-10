@@ -1,0 +1,5 @@
+job-shop-lib>=1.7
+ortools>=9.10
+matplotlib
+pandas
+streamlit
