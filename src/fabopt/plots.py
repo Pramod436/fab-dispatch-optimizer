@@ -127,3 +127,23 @@ def plot_operating_curve(df: pd.DataFrame, path: str) -> None:
     fig.tight_layout()
     fig.savefig(path, dpi=150)
     plt.close(fig)
+
+
+def plot_variability(df: pd.DataFrame, path: str) -> None:
+    """Grouped bars: P90 cycle time (left) and on-time % (right) by condition and rule (means over seeds)."""
+    conds = list(dict.fromkeys(df["condition"]))
+    rules = list(dict.fromkeys(df["rule"]))
+    x = np.arange(len(conds))
+    width = 0.8 / len(rules)
+    fig, axes = plt.subplots(1, 2, figsize=(13, 4.5))
+    for ax, col, label in zip(axes, ["p90_cycle_time", "on_time_pct"], ["P90 cycle time (min)", "On-time lots (%)"]):
+        m = df.groupby(["condition", "rule"], sort=False)[col].mean().unstack("rule")[rules].loc[conds]
+        for i, r in enumerate(rules):
+            ax.bar(x + (i - (len(rules) - 1) / 2) * width, m[r], width, label=r)
+        ax.set_xticks(x, conds, rotation=20, ha="right")
+        ax.set_title(label)
+        ax.set_ylim(0, ax.get_ylim()[1] * 1.2)  # headroom for the legend
+    axes[0].legend(ncol=4, loc="upper center")
+    fig.tight_layout()
+    fig.savefig(path, dpi=150)
+    plt.close(fig)
