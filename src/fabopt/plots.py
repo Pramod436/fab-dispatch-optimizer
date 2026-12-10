@@ -111,3 +111,19 @@ def plot_rule_kpis(table: pd.DataFrame, path: str) -> None:
     fig.tight_layout()
     fig.savefig(path, dpi=150)
     plt.close(fig)
+
+
+def plot_operating_curve(df: pd.DataFrame, path: str) -> None:
+    """X-factor (cycle time / raw process time) vs offered load on ONE litho tool's capacity."""
+    fig, ax = plt.subplots(figsize=(8, 4.8))
+    for (rule, tools), g in df.groupby(["rule", "litho_tools"], sort=False):
+        m = g.groupby("offered_load")["x_factor"].mean()
+        ax.plot(m.index, m.values, marker="o", label=f"{rule}, {tools} LITHO", ls="-" if tools == 1 else "--")
+    ax.axvline(1.0, color="grey", lw=0.8, ls=":")
+    ax.set_xlabel("Offered load (arrival rate as a fraction of ONE litho tool's capacity)")
+    ax.set_ylabel("Average X-factor (cycle time / raw process time)")
+    ax.set_title("Operating curve: cycle time vs load")
+    ax.legend()
+    fig.tight_layout()
+    fig.savefig(path, dpi=150)
+    plt.close(fig)
