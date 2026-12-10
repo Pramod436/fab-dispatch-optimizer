@@ -38,13 +38,15 @@ so lots return to LITHO once per layer (3 or 4 layers).
 | SPT | 1467 | 50.0% | 6629 |
 | FCFS | 1906 | 10.0% | 10874 |
 | MWKR | 2023 | 6.2% | 12686 |
+| FIFO (true arrival order) | 1597 | 18.8% | 6534 |
 | EDD (earliest due date) | 1247 | 51.3% | 2491 |
 | CR (critical ratio) | 1403 | 32.5% | 2791 |
-| CP-SAT, min makespan | 2022 | 6.2% | 12676 |
-| CP-SAT, min tardiness | 1298 | 57.5% | 2298 |
+| CP-SAT, min makespan | 2025 | 10.0% | 12787 |
+| CP-SAT, min tardiness | 1307 | 56.2% | 2312 |
 
 - The objective decides the winner: makespan-oriented methods deliver 6-10% on time; due-date-aware ones 50%+.
-- EDD is within about 8% of CP-SAT's total tardiness, instantly and without a solver.
+- EDD is within about 8% of CP-SAT's total tardiness (2491 vs 2312), instantly and without a solver.
+- True FIFO beats the library's FCFS (which picks the op earliest in its lot's route, not arrival order): 18.8% vs 10.0% on time.
 
 ![rule KPIs](results/fab_rule_kpis.png)
 ![mini-fab Gantt](results/fab_gantt_edd.png)
@@ -55,22 +57,52 @@ Makespan 3328 to 2369 min, average cycle time 1247 to 829 min, on-time 51% to 10
 The bottleneck **moves from LITHO to CMP**.
 
 ### 4. Hot lots (2 lots, weight 5, tight due dates; 3 seeds, `results/hotlot_mean.csv`)
-Hot-lot cycle time: FCFS 2252, EDD 791, hot-lot-first 774, CP-SAT (weighted tardiness) 747 min.
+Hot-lot cycle time: FCFS 2252, EDD 791, hot-lot-first 774, CP-SAT (weighted tardiness) 754 min.
 Other lots' tardiness stays about the same (~225 min).
 
 ### 5. Generated instances with release and due dates (10 instances, `results/generated_release_due.csv`)
 With release dates, CP-SAT's makespan gain over the rules shrinks to 5-12% (arrival times set the pace), but
 on total tardiness CP-SAT averages 19 vs 89-252 for the rules.
 
+### 6. Operating curve: cycle time vs load (40 lots, 5 seeds, `results/opcurve.csv`)
+Load = arrival rate as a fraction of **one** LITHO tool's capacity (so 1.0 means the bottleneck is just saturated).
+The X-factor is cycle time divided by raw process time.
+
+| Offered load | FIFO, 1 LITHO | EDD, 1 LITHO | FIFO, 2 LITHO | EDD, 2 LITHO |
+|---|---|---|---|---|
+| 0.5 | 1.15 | 1.13 | 1.04 | 1.04 |
+| 0.8 | 1.56 | 1.41 | 1.07 | 1.07 |
+| 1.0 | 2.44 | 1.94 | 1.12 | 1.11 |
+| 1.2 | 2.87 | 2.21 | 1.18 | 1.15 |
+
+Cycle time bends upward from about 0.7-0.8 load. At full load EDD's average cycle time is 20% below FIFO's (1205 vs 1505 min).
+A second LITHO tool keeps the X-factor under 1.2 across the whole range. The rise is smoother than the textbook
+hockey stick because 40 lots over a finite window never reach steady state.
+
+![operating curve](results/operating_curve.png)
+
+### 7. Variability: noisy process times and a LITHO maintenance window (`results/variability_mean.csv`)
+Six conditions: process-time noise (coefficient of variation 0, 0.25, 0.5; same mean) x without/with a 240-minute
+planned-maintenance (PM) window on LITHO starting at t=700. 4 rules, 5 seeds.
+
+- **Maintenance hurts far more than noise.** At cv=0, the PM window raises average cycle time by 10-18% for every rule
+  and cuts on-time delivery (EDD 51% to 31%, CR 32.5% to 12.5%, SPT 50% to 36%, FIFO 19% to 10%).
+- **Noise barely moves averages here, and SPT even improves** (1467 to 1285 min at cv=0.5): with the same mean, noise
+  creates more short operations for SPT to exploit. Caveat: the rules see each step's exact duration in advance. In a real
+  fab the true time is unknown at dispatch, so this experiment understates the cost of variability.
+- EDD has the lowest total tardiness in all six conditions. SPT has the widest spread of lot cycle times (std about 620-710 min vs about 400-580 for the others): it favours short lots and starves long ones.
+
+![variability](results/variability.png)
+
 ## Run it
 ```bash
 python3.12 -m venv .venv && source .venv/bin/activate
 pip install -e ".[dev]"
-python -m fabopt.experiments all        # regenerates every CSV and PNG in results/ (~10 min)
-pytest -q                               # 17 tests
+python -m fabopt.experiments all        # regenerates every CSV and PNG in results/ (~3 min)
+pytest -q                               # 27 tests
 streamlit run app/streamlit_app.py      # interactive dashboard
 ```
-Individual experiments: `bench`, `minifab`, `whatif`, `hotlot`, `generated`.
+Individual experiments: `bench`, `minifab`, `whatif`, `hotlot`, `generated`, `opcurve`, `variability`.
 
 ## Project layout
 | Path | What it does |
@@ -84,10 +116,11 @@ Individual experiments: `bench`, `minifab`, `whatif`, `hotlot`, `generated`.
 | `app/streamlit_app.py` | Dashboard |
 
 ## Limitations
-One bottleneck tool; no tool breakdowns or preventive maintenance; no batching tools (furnaces); no setup
-times; no transport (AMHS) delays; 16 lots per scenario; CP-SAT time-limited to 20 s on the fab (best found,
+One bottleneck tool; maintenance is a single planned window (no random breakdowns), and it starts only when
+LITHO next frees up rather than interrupting a lot; rules know exact durations in advance; no batching tools
+(furnaces); no setup times; no transport (AMHS) delays; 16 lots per scenario; CP-SAT time-limited to 20 s on the fab (best found,
 not always proven optimal). The library's FCFS picks the operation earliest in its lot's route, which is not a
-true arrival-time queue.
+true arrival-time queue, so a separate FIFO rule is included.
 
 ## Future work
 Hot-lot priority classes beyond one weight, AMHS transport delays between bays, batch tools, setup times,
