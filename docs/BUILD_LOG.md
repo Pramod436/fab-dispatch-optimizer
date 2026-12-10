@@ -92,22 +92,23 @@ All seeded; 5 seeds unless noted. CP-SAT limited to 20 s per solve.
 | SPT | 1467 | 50.0 | 6629 |
 | FCFS | 1906 | 10.0 | 10874 |
 | MWKR | 2023 | 6.2 | 12686 |
+| FIFO (true arrival order) | 1597 | 18.8 | 6534 |
 | EDD | 1247 | 51.3 | 2491 |
 | CR | 1403 | 32.5 | 2791 |
-| CP-SAT (makespan) | 2022 | 6.2 | 12676 |
-| CP-SAT (tardiness) | 1298 | 57.5 | 2298 |
+| CP-SAT (makespan) | 2025 | 10.0 | 12787 |
+| CP-SAT (tardiness) | 1307 | 56.2 | 2312 |
 
 What it shows:
-1. **The objective decides the winner.** FCFS and MWKR, and CP-SAT told to minimise makespan, get ~6–10% on-time. Rules that look at due dates (EDD, SPT) get 50%+.
+1. **The objective decides the winner.** FCFS and MWKR, and CP-SAT told to minimise makespan, get ~6–10% on-time. (Numbers are from the final end-to-end run; CP-SAT rows drift slightly between runs because the solves are time-limited.) Rules that look at due dates (EDD, SPT) get 50%+.
 2. **Makespan barely differs between methods** (3118–3328) because LITHO is the bottleneck. Everything waits on it, and no schedule can finish before LITHO does.
-3. **EDD is within about 8% of CP-SAT on total tardiness** (2491 vs 2298), instantly and with no solver. That is the case for simple rules in a real fab.
+3. **EDD is within about 8% of CP-SAT on total tardiness** (2491 vs 2312), instantly and with no solver. That is the case for simple rules in a real fab.
 
 **B. Bottleneck what-if** (`whatif_litho_mean.csv`): add a second LITHO tool under EDD.
 - Makespan 3328 → 2369, average cycle time 1247 → 829, on-time 51% → 100%, total tardiness 2491 → 0.
 - The bottleneck **moves from LITHO to CMP** (utilization drops from ~0.8 to 0.7). Fixing one bottleneck exposes the next.
 
 **C. Hot lots** (`hotlot_mean.csv`): 2 high-priority lots (weight 5, tight due dates), 3 seeds.
-- Hot-lot cycle time: FCFS 2252 → EDD 791 → HOT rule 774 → CP-SAT 747 minutes.
+- Hot-lot cycle time: FCFS 2252 → EDD 791 → HOT rule 774 → CP-SAT 754 minutes.
 - The other lots' tardiness stays about the same (~225) under EDD, HOT and CP-SAT. Protecting hot lots did not cost the rest in this scenario.
 
 **D. Generated instances with release and due dates** (`generated_release_due.csv`): 10 random 10-job × 5-machine instances.
@@ -122,7 +123,7 @@ What it shows:
 
 - `app/streamlit_app.py`: pick a scenario (mini-fab or benchmark), a rule or CP-SAT, and see KPI tiles, the Gantt chart, utilization (bottleneck in red), WIP and an all-rules table. Sliders add LITHO tools or hot lots live. Tested headlessly in both modes with Streamlit's `AppTest`.
 - `README.md`: every number comes from a committed CSV in `results/`, and the limitations are stated.
-- `pytest -q` passes (17 tests).
+- `pytest -q` passes (27 tests).
 - **To put the dashboard online (free):** at share.streamlit.io, connect the GitHub repo and set the main file to `app/streamlit_app.py`. `requirements.txt` is already there.
 
 **30-second explanation:** "I wrapped it in a small dashboard so I can change the scenario live: add a litho tool, inject hot lots, switch rules, and see cycle time, on-time delivery and the bottleneck move."
