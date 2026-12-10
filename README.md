@@ -23,7 +23,7 @@ CP-SAT (30 s limit) reached the **known optimum on all 10 instances** (each in u
 | CP-SAT vs the **worst** rule per instance | 18.9% |
 | CP-SAT vs the **best** rule per instance | 10.2% |
 
-Per instance the gap ranges from 2.8% to 37.5% (best case ft06 vs SPT). No rule wins everywhere.
+Against the worst rule on each instance, the reduction ranges from 2.8% (la05) to 37.5% (ft06, vs SPT). No single rule wins everywhere.
 
 ![benchmarks](results/benchmark_makespan.png)
 ![ft10 FCFS](results/gantt_ft10_fcfs.png)
@@ -66,7 +66,7 @@ on total tardiness CP-SAT averages 19 vs 89-252 for the rules.
 ```bash
 python3.12 -m venv .venv && source .venv/bin/activate
 pip install -e ".[dev]"
-python -m fabopt.experiments all        # regenerates every CSV and PNG in results/ (~6 min)
+python -m fabopt.experiments all        # regenerates every CSV and PNG in results/ (~10 min)
 pytest -q                               # 17 tests
 streamlit run app/streamlit_app.py      # interactive dashboard
 ```
@@ -95,4 +95,4 @@ tool-down events, reinforcement-learning dispatching (job_shop_lib ships gym env
 to an MES/MCS-style event feed.
 
 ## Credits
-[job_shop_lib](https://github.com/Pabloo22/job_shop_lib) by Pablo Ariel Estévez et al. (MIT licence).
+[job_shop_lib](https://github.com/Pabloo22/job_shop_lib) (MIT licence).
