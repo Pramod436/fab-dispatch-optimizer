@@ -74,3 +74,18 @@ def test_second_litho_moves_bottleneck():
     cfg = FabConfig(seed=1, tools={"DEP": 2, "LITHO": 2, "ETCH": 2, "CMP": 1, "METRO": 1})
     tools = kpis.tool_table(run_fab_rule(generate_fab(cfg), "EDD"))
     assert kpis.bottleneck(tools) != "LITHO"
+
+
+def test_fifo_serves_earlier_arrival_first_even_with_higher_job_id():
+    # one tool; lot 0 arrives at t=5, lot 1 at t=0 -> FIFO must run lot 1 first
+    inst = JobShopInstance(
+        [[Operation([0], 10, release_date=5, due_date=99)], [Operation([0], 10, release_date=0, due_date=99)]],
+        name="fifo",
+        lots=[
+            {"lot": 0, "product": "A", "release": 5, "due": 99, "weight": 1, "hot": False, "raw_time": 10},
+            {"lot": 1, "product": "A", "release": 0, "due": 99, "weight": 1, "hot": False, "raw_time": 10},
+        ],
+        tools={"DEP": 1},
+    )
+    start = {x.job_id: x.start_time for m in run_fab_rule(inst, "FIFO").schedule for x in m}
+    assert start[1] == 0 and start[0] == 10
