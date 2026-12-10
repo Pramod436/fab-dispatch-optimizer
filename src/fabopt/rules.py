@@ -7,7 +7,13 @@ from __future__ import annotations
 
 from job_shop_lib import JobShopInstance, Schedule
 from job_shop_lib.dispatching import Dispatcher
-from job_shop_lib.dispatching.rules import DispatchingRuleSolver, score_based_rule
+from job_shop_lib.dispatching.rules import (
+    DispatchingRuleSolver,
+    first_come_first_served_rule,
+    most_work_remaining_rule,
+    score_based_rule,
+    shortest_processing_time_rule,
+)
 
 LIBRARY_RULES = {
     "SPT": "shortest_processing_time",
@@ -50,7 +56,7 @@ def hot_lot_first_score(dispatcher: Dispatcher) -> list[float]:
     """Hot (high-weight) lots first; ties broken by earliest due date."""
     lots = dispatcher.instance.metadata["lots"]
     due = edd_score(dispatcher)
-    return [lots[j]["weight"] * 1_000_000 + due[j] for j in range(dispatcher.instance.num_jobs)]
+    return [(lots[j]["weight"] if j < len(lots) else 0) * 1_000_000 + due[j] for j in range(dispatcher.instance.num_jobs)]
 
 
 def fifo_score(dispatcher: Dispatcher) -> list[float]:
@@ -75,9 +81,33 @@ CUSTOM_RULES = {"FIFO": fifo_score, "EDD": edd_score, "CR": critical_ratio_score
 FAB_RULES = list(LIBRARY_RULES) + ["FIFO", "EDD", "CR"]  # HOT only used in the hot-lot experiment
 
 
+_LIBRARY_RULE_FUNCTIONS = {
+    "SPT": shortest_processing_time_rule,
+    "FCFS": first_come_first_served_rule,
+    "MWKR": most_work_remaining_rule,
+}
+
+
+def with_maintenance_priority(rule, pm_job: int):
+    """Wrap a rule so a waiting planned-maintenance job always goes first (PM beats production)."""
+
+    def wrapped(dispatcher: Dispatcher):
+        waiting = dispatcher.available_operations()
+        for op in waiting:
+            if op.job_id == pm_job:
+                return op
+        return rule(dispatcher)
+
+    return wrapped
+
+
 def run_fab_rule(instance: JobShopInstance, rule: str) -> Schedule:
-    if rule in LIBRARY_RULES:
+    pm_job = instance.metadata.get("pm_job")
+    if pm_job is None and rule in LIBRARY_RULES:
         solver = DispatchingRuleSolver(LIBRARY_RULES[rule], machine_chooser=earliest_free_tool)
     else:
-        solver = DispatchingRuleSolver(score_based_rule(CUSTOM_RULES[rule]), machine_chooser=earliest_free_tool)
+        base = _LIBRARY_RULE_FUNCTIONS[rule] if rule in LIBRARY_RULES else score_based_rule(CUSTOM_RULES[rule])
+        if pm_job is not None:
+            base = with_maintenance_priority(base, pm_job)
+        solver = DispatchingRuleSolver(base, machine_chooser=earliest_free_tool)
     return solver(instance)
