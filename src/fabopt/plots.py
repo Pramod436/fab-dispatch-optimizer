@@ -105,7 +105,7 @@ def plot_rule_kpis(table: pd.DataFrame, path: str) -> None:
                ("total_tardiness", "Total tardiness (min)")]
     fig, axes = plt.subplots(1, 3, figsize=(13, 3.8))
     for ax, (col, label) in zip(axes, metrics):
-        ax.bar(table.index, table[col], color=["#d62728" if i == "CP-SAT" else "#1f77b4" for i in table.index])
+        ax.bar(table.index, table[col], color=["#d62728" if str(i).startswith("CP-SAT") else "#1f77b4" for i in table.index])
         ax.set_title(label)
         plt.setp(ax.get_xticklabels(), rotation=30, ha="right")
     fig.tight_layout()
