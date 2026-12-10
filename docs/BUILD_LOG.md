@@ -127,3 +127,25 @@ What it shows:
 - **To put the dashboard online (free):** at share.streamlit.io, connect the GitHub repo and set the main file to `app/streamlit_app.py`. `requirements.txt` is already there.
 
 **30-second explanation:** "I wrapped it in a small dashboard so I can change the scenario live: add a litho tool, inject hot lots, switch rules, and see cycle time, on-time delivery and the bottleneck move."
+
+## Step 6 — Phase 2: capacity planning and variability
+
+**Why:** the real job posting asks for theory of constraints, capacity planning, flow optimization and "significantly reduce variability". Phase 1 had the bottleneck analysis, but no load sweep and no variability. This step closes both gaps.
+
+**What I added**
+1. **True FIFO rule.** The library's FCFS is not arrival order, so FIFO serves the lot that joined the queue first (end of its previous step, or its release date for the first step). It also finishes ahead of library FCFS: 18.8% vs 10.0% on-time.
+2. **Operating curve.** Sweep the arrival rate from 50% to 120% of one LITHO tool's capacity and plot the X-factor (cycle time ÷ raw process time).
+   - X-factor on 1 LITHO tool: 1.13 at 50% load → 1.94 at 100% (EDD); FIFO 1.15 → 2.44.
+   - A second LITHO tool keeps it under 1.2 everywhere.
+   - EDD's average cycle time at full load is 20% below FIFO's.
+   - Why it matters: this is the classic factory-physics picture. A bottleneck tool near 100% load makes waiting time grow fast, and adding capacity at the bottleneck is worth far more than tuning rules. That is capacity planning in one chart.
+   - Honest note: the rise is smoother than the textbook hockey stick, because 40 lots over a finite window never reach steady state.
+3. **Variability experiment.** Process-time noise (same mean, coefficient of variation 0 / 0.25 / 0.5) × a 240-minute planned-maintenance window on LITHO, 4 rules.
+   - **Maintenance hurts more than noise:** +10–18% average cycle time, and on-time delivery drops 10–20 points.
+   - **Noise barely matters here and SPT even gains** (more short jobs to exploit). Limitation: the rules know exact durations in advance, so this understates real variability.
+   - EDD has the lowest tardiness in all six conditions. SPT has the widest cycle-time spread, because it starves long lots.
+4. **End-to-end run.** `python -m fabopt.experiments all` runs clean from scratch in about 3 minutes. Benchmark results reproduced exactly; the time-limited CP-SAT fab rows drifted slightly (e.g. CP-SAT-tardiness on-time 57.5% → 56.2%), so all docs were updated to the final run.
+
+**How maintenance is modelled:** as an extra lot on LITHO with a release time, always dispatched first when waiting. It starts when LITHO next frees up after its start time; it does not interrupt a running lot. Its time counts as tool-busy but it is excluded from lot KPIs.
+
+**30-second explanation:** "I swept load to build an operating curve: cycle time stays near raw process time up to about 70% of bottleneck capacity and then climbs. A second litho tool flattens it. Then I added noise and a litho maintenance window: maintenance was far more damaging than noise, and due-date-aware dispatching held up best."
