@@ -2,4 +2,4 @@ rule,hot_cycle_time,hot_tardiness,other_cycle_time,other_tardiness,weighted_tard
 FCFS,2252.5,1476.5,1868.3,699.3,24554.7
 EDD,791.3,40.8,1344.7,225.3,3562.0
 HOT,774.0,23.5,1347.0,226.3,3402.7
-CP-SAT (weighted tardiness),747.3,3.0,1395.2,228.0,3221.7
+CP-SAT (weighted tardiness),754.2,3.0,1399.4,225.0,3180.0
