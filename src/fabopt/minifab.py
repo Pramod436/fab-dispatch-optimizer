@@ -7,6 +7,7 @@ tool groups once per layer (re-entrant flow, like a real fab).
 """
 from __future__ import annotations
 
+import math
 import random
 from dataclasses import dataclass, field
 
@@ -28,6 +29,8 @@ class FabConfig:
     hot_flow_factor: float = 1.2
     hot_weight: int = 5
     seed: int = 0
+    duration_cv: float = 0.0  # >0: lognormal noise on every step, same mean, this coefficient of variation
+    litho_pm: tuple[int, int] | None = None  # (start, duration) of a planned-maintenance window on LITHO
 
 
 def tool_ids(tools: dict[str, int]) -> dict[str, list[int]]:
@@ -49,6 +52,8 @@ def generate_fab(cfg: FabConfig = FabConfig()) -> JobShopInstance:
     rng = random.Random(cfg.seed)
     ids = tool_ids(cfg.tools)
     hot = set(rng.sample(range(cfg.n_lots), cfg.hot_lots)) if cfg.hot_lots else set()
+    noise = random.Random(cfg.seed + 7919)  # separate stream: duration_cv=0 reproduces the old instances exactly
+    sigma2 = math.log(1 + cfg.duration_cv ** 2)
     jobs, lots = [], []
     for lot in range(cfg.n_lots):
         product = rng.choice(list(PRODUCT_LAYERS))
@@ -58,6 +63,11 @@ def generate_fab(cfg: FabConfig = FabConfig()) -> JobShopInstance:
             for _ in range(PRODUCT_LAYERS[product])
             for step in LAYER_FLOW
         ]
+        if cfg.duration_cv > 0:  # lognormal with mean = base duration, so only the spread changes
+            durations = [
+                max(1, round(noise.lognormvariate(math.log(d) - sigma2 / 2, math.sqrt(sigma2))))
+                for d in durations
+            ]
         steps = LAYER_FLOW * PRODUCT_LAYERS[product]
         ff = cfg.hot_flow_factor if lot in hot else rng.uniform(*cfg.flow_factor)
         due = release + round(ff * sum(durations))
@@ -75,4 +85,10 @@ def generate_fab(cfg: FabConfig = FabConfig()) -> JobShopInstance:
             "weight": cfg.hot_weight if lot in hot else 1, "hot": lot in hot,
             "raw_time": sum(durations),
         })
-    return JobShopInstance(jobs, name=f"minifab_seed{cfg.seed}", lots=lots, tools=cfg.tools)
+    pm_job = None
+    if cfg.litho_pm:
+        start, length = cfg.litho_pm
+        # PM is an extra "lot" on LITHO. It is NOT in `lots`, so lot KPIs ignore it; its time counts as tool-busy.
+        jobs.append([Operation(ids["LITHO"], length, release_date=start, due_date=start + length)])
+        pm_job = len(jobs) - 1
+    return JobShopInstance(jobs, name=f"minifab_seed{cfg.seed}", lots=lots, tools=cfg.tools, pm_job=pm_job)
