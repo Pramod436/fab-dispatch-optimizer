@@ -141,11 +141,11 @@ What it shows:
    - Why it matters: this is the classic factory-physics picture. A bottleneck tool near 100% load makes waiting time grow fast, and adding capacity at the bottleneck is worth far more than tuning rules. That is capacity planning in one chart.
    - Honest note: the rise is smoother than the textbook hockey stick, because 40 lots over a finite window never reach steady state.
 3. **Variability experiment.** Process-time noise (same mean, coefficient of variation 0 / 0.25 / 0.5) × a 240-minute planned-maintenance window on LITHO, 4 rules.
-   - **Maintenance hurts more than noise:** +10–18% average cycle time, and on-time delivery drops 10–20 points.
+   - **Maintenance hurts more than noise:** +10–19% average cycle time, and on-time delivery drops 8–28 points depending on rule and noise level.
    - **Noise barely matters here and SPT even gains** (more short jobs to exploit). Limitation: the rules know exact durations in advance, so this understates real variability.
-   - EDD has the lowest tardiness in all six conditions. SPT has the widest cycle-time spread, because it starves long lots.
+   - EDD has the lowest total tardiness in all six conditions, though its on-time share falls the most under maintenance. SPT has the widest cycle-time spread, because it starves long lots.
 4. **End-to-end run.** `python -m fabopt.experiments all` runs clean from scratch in about 3 minutes. Benchmark results reproduced exactly; the time-limited CP-SAT fab rows drifted slightly (e.g. CP-SAT-tardiness on-time 57.5% → 56.2%), so all docs were updated to the final run.
 
 **How maintenance is modelled:** as an extra lot on LITHO with a release time, always dispatched first when waiting. It starts when LITHO next frees up after its start time; it does not interrupt a running lot. Its time counts as tool-busy but it is excluded from lot KPIs.
 
-**30-second explanation:** "I swept load to build an operating curve: cycle time stays near raw process time up to about 70% of bottleneck capacity and then climbs. A second litho tool flattens it. Then I added noise and a litho maintenance window: maintenance was far more damaging than noise, and due-date-aware dispatching held up best."
+**30-second explanation:** "I swept load to build an operating curve: cycle time stays near raw process time up to about 70% of bottleneck capacity and then climbs. A second litho tool flattens it. Then I added noise and a litho maintenance window: maintenance was far more damaging than noise, and EDD kept the lowest tardiness throughout."
