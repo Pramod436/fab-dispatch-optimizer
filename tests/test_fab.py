@@ -89,3 +89,32 @@ def test_fifo_serves_earlier_arrival_first_even_with_higher_job_id():
     )
     start = {x.job_id: x.start_time for m in run_fab_rule(inst, "FIFO").schedule for x in m}
     assert start[1] == 0 and start[0] == 10
+
+
+def test_zero_duration_cv_reproduces_original_instance():
+    a = generate_fab(FabConfig(seed=2))
+    b = generate_fab(FabConfig(seed=2, duration_cv=0.0))
+    assert [[o.duration for o in j] for j in a.jobs] == [[o.duration for o in j] for j in b.jobs]
+
+
+def test_duration_noise_keeps_mean_and_changes_spread():
+    import statistics
+
+    base = [o.duration for j in generate_fab(FabConfig(seed=2, n_lots=40)).jobs for o in j]
+    noisy = [o.duration for j in generate_fab(FabConfig(seed=2, n_lots=40, duration_cv=0.5)).jobs for o in j]
+    assert abs(statistics.mean(noisy) - statistics.mean(base)) / statistics.mean(base) < 0.1
+    assert statistics.pstdev(noisy) > statistics.pstdev(base)
+
+
+@pytest.mark.parametrize("rule", FAB_RULES)
+def test_pm_job_excluded_from_lots_and_starts_on_time(rule):
+    inst = generate_fab(FabConfig(seed=2, litho_pm=(700, 240)))
+    pm = inst.metadata["pm_job"]
+    assert len(inst.metadata["lots"]) == inst.num_jobs - 1
+    s = run_fab_rule(inst, rule)
+    pm_op = next(x for m in s.schedule for x in m if x.job_id == pm)
+    assert pm_op.start_time >= 700
+    assert len(kpis.lot_table(s)) == inst.num_jobs - 1
+    for ops in s.schedule:  # PM must never overlap a production lot on the same tool
+        ops = sorted(ops, key=lambda x: x.start_time)
+        assert all(a.end_time <= b.start_time for a, b in zip(ops, ops[1:]))
