@@ -117,3 +117,12 @@ What it shows:
 **Limitations to state in the interview:** one bottleneck tool, no tool breakdowns or PM windows, no batching tools (furnaces), no setup times, no transport (AMHS) delays, and a short horizon with 16 lots. CP-SAT is capped at 20 s, so it is "best found", not always proven optimal.
 
 **30-second explanation:** "Rules that ignore due dates delivered 6–10% of lots on time, due-date-aware rules over 50%. Adding a second litho tool got on-time to 100% and moved the bottleneck to CMP. EDD gets within 8% of the solver on tardiness, which is why fabs use simple rules online."
+
+## Step 5 — Dashboard, README, publish
+
+- `app/streamlit_app.py`: pick a scenario (mini-fab or benchmark), a rule or CP-SAT, and see KPI tiles, the Gantt chart, utilization (bottleneck in red), WIP and an all-rules table. Sliders add LITHO tools or hot lots live. Tested headlessly in both modes with Streamlit's `AppTest`.
+- `README.md`: every number comes from a committed CSV in `results/`, and the limitations are stated.
+- `pytest -q` passes (17 tests).
+- **To put the dashboard online (free):** at share.streamlit.io, connect the GitHub repo and set the main file to `app/streamlit_app.py`. `requirements.txt` is already there.
+
+**30-second explanation:** "I wrapped it in a small dashboard so I can change the scenario live: add a litho tool, inject hot lots, switch rules, and see cycle time, on-time delivery and the bottleneck move."
