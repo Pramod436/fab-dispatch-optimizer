@@ -1,4 +1,4 @@
-"""CLI: python -m fabopt.experiments {bench,minifab,whatif,hotlot,generated,all}  ->  results/*.csv, results/*.png"""
+"""CLI: python -m fabopt.experiments {bench,minifab,whatif,hotlot,generated,opcurve,all}  ->  results/*.csv, results/*.png"""
 from __future__ import annotations
 
 import argparse
@@ -155,9 +155,50 @@ def run_generated(n: int = 10, cpsat_s: float = 10) -> None:
     print(df[[c for c in df.columns if c.endswith("_tardiness")]].mean().round(1))
 
 
+LOAD_POINTS = (0.5, 0.6, 0.7, 0.8, 0.9, 1.0, 1.1, 1.2)
+LITHO_MINUTES_PER_LOT = 175  # nominal: ~3.5 layers x ~50 min at LITHO
+
+
+def run_opcurve(n_lots: int = 40) -> None:
+    """Operating curve: how cycle time explodes as load approaches the bottleneck's capacity.
+
+    Offered load = arrival rate relative to ONE litho tool's capacity, set via the arrival window:
+    window = n_lots * nominal LITHO minutes per lot / load. The same arrival rates are run with 1 and 2
+    LITHO tools, so the second tool shifts the curve to the right.
+    """
+    from .minifab import tool_ids
+
+    rows = []
+    for litho in (1, 2):
+        for load in LOAD_POINTS:
+            spread = round(n_lots * LITHO_MINUTES_PER_LOT / load)
+            for seed in SEEDS:
+                cfg = FabConfig(seed=seed, n_lots=n_lots, release_spread=spread,
+                                tools={"DEP": 2, "LITHO": litho, "ETCH": 2, "CMP": 1, "METRO": 1})
+                inst = generate_fab(cfg)
+                litho_ids = set(tool_ids(cfg.tools)["LITHO"])
+                actual = sum(op.duration for j in inst.jobs for op in j if set(op.machines) == litho_ids) / spread
+                for rule in ("FIFO", "EDD"):
+                    s = run_fab_rule(inst, rule)
+                    lots, tools = kpis.lot_table(s), kpis.tool_table(s)
+                    rows.append({
+                        "rule": rule, "litho_tools": litho, "offered_load": load, "actual_load": round(actual, 2),
+                        "seed": seed, "x_factor": lots["x_factor"].mean(),
+                        "avg_cycle_time": lots["cycle_time"].mean(),
+                        "p90_cycle_time": lots["cycle_time"].quantile(0.9),
+                        "litho_util": tools[tools["group"] == "LITHO"]["utilization"].mean(),
+                    })
+    df = pd.DataFrame(rows)
+    df.to_csv(RESULTS / "opcurve.csv", index=False)
+    table = df.groupby(["rule", "litho_tools", "offered_load"]).mean(numeric_only=True)[
+        ["x_factor", "avg_cycle_time", "p90_cycle_time", "litho_util"]].round(2)
+    print(table.to_string())
+    plots.plot_operating_curve(df, str(RESULTS / "operating_curve.png"))
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("experiment", choices=["bench", "minifab", "whatif", "hotlot", "generated", "all"])
+    parser.add_argument("experiment", choices=["bench", "minifab", "whatif", "hotlot", "generated", "opcurve", "all"])
     args = parser.parse_args()
     chosen = args.experiment
     if chosen in ("bench", "all"):
@@ -170,6 +211,8 @@ def main() -> None:
         run_hotlot()
     if chosen in ("generated", "all"):
         run_generated()
+    if chosen in ("opcurve", "all"):
+        run_opcurve()
 
 
 if __name__ == "__main__":
